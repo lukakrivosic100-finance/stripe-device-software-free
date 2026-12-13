@@ -6,7 +6,7 @@ Free point-of-sale software for businesses of every size.
 
 This repository contains the first front-end preview: a responsive business workspace, sample dashboard, interactive point-of-sale basket, local product catalogue with add-product flow, and preview pages for sales, team, locations, devices and settings.
 
-**Important:** This is a front-end preview only. It does not yet create real accounts, persist products, connect Stripe, or process payments. Do not use it to take live payments.
+**Important:** The web app is a front-end preview and the Android project is an initial native scaffold. Neither currently creates real accounts, persists products, connects to Stripe, nor processes payments. Do not use either to take live payments.
 
 ## Agreed product direction
 
@@ -19,6 +19,7 @@ This repository contains the first front-end preview: a responsive business work
 ## Stack
 
 - React + Vite (web dashboard)
+- Kotlin Android app scaffold in `/android` (Stripe Terminal Android SDK dependencies added; payment flow not yet implemented)
 - Supabase (planned: authentication, database, tenant isolation)
 - Stripe Connect (planned: each business connects its own Stripe account)
 - Stripe Terminal Android SDK + Tap to Pay SDK (planned: Android APK)
@@ -35,7 +36,7 @@ This repository contains the first front-end preview: a responsive business work
 2. Persistent products, categories, stock and staff roles.
 3. Stripe Connect onboarding and account status.
 4. Secure server-side payment creation and Stripe Terminal connection-token endpoints.
-5. Android APK with Stripe Terminal Android SDK and Tap to Pay on Android.
+5. Complete and test the Android app with Stripe Terminal Android SDK and Tap to Pay on Android.
 6. Compatible external reader support for the web/mobile workflows where Stripe supports the chosen connection method.
 7. Transaction records, refunds, reporting and multi-location support.
 8. Automated Android APK builds and release process.
