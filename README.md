@@ -1,6 +1,6 @@
 # FreePOS
 
-Free point-of-sale software for businesses of every size.
+Private point-of-sale software for one owner/operator. This repository is intended for the owner's own business and devices, not as a multi-merchant SaaS platform.
 
 ## Current status
 
@@ -13,15 +13,14 @@ This repository contains the first front-end preview: a responsive business work
 - **Web app:** The main FreePOS dashboard will work in desktop browsers and on iPhone/iPad browsers (including Add to Home Screen).
 - **Android app:** A separate Android APK will provide the native environment required for Stripe Terminal Tap to Pay on Android.
 - **iPhone Tap to Pay:** Not in the current scope. iPhone users will use the web app and compatible external Stripe Terminal readers.
-- **One account:** The web app and Android app are intended to use the same business account, catalogue and transaction history.
-- **Pricing:** The intended FreePOS platform price is £0, with no platform subscription or transaction commission. Stripe processing, Terminal/Tap to Pay and hardware charges remain separate.
+- **Single-owner use:** One private owner account is used across the web app and Android app, sharing one catalogue and transaction history. No public merchant registration or other businesses' accounts.
 
 ## Stack
 
 - React + Vite (web dashboard)
 - Kotlin Android app scaffold in `/android` (Stripe Terminal Android SDK dependencies added; payment flow not yet implemented)
-- Supabase (planned: authentication, database, tenant isolation)
-- Stripe Connect (planned: each business connects its own Stripe account)
+- Supabase (planned: private owner authentication and database)
+- Stripe (planned: direct integration with the owner's own Stripe account; no Stripe Connect)
 - Stripe Terminal Android SDK + Tap to Pay SDK (planned: Android APK)
 - Stripe Terminal reader integrations (planned: compatible external readers)
 
@@ -34,8 +33,8 @@ This repository contains the first front-end preview: a responsive business work
 
 1. Supabase project, secure authentication and business workspaces.
 2. Persistent products, categories, stock and staff roles.
-3. Stripe Connect onboarding and account status.
-4. Secure server-side payment creation and Stripe Terminal connection-token endpoints.
+3. Securely configure the owner's own Stripe account credentials in server-side secrets.
+4. Secure server-side payment creation and Stripe Terminal connection-token endpoints for that same Stripe account.
 5. Complete and test the Android app with Stripe Terminal Android SDK and Tap to Pay on Android.
 6. Compatible external reader support for the web/mobile workflows where Stripe supports the chosen connection method.
 7. Transaction records, refunds, reporting and multi-location support.
@@ -43,7 +42,7 @@ This repository contains the first front-end preview: a responsive business work
 
 ## Payment and security principles
 
-- Businesses connect their own Stripe account.
+- Only the owner connects their own Stripe account directly; there is no merchant onboarding or Stripe Connect.
 - Stripe processes payments; FreePOS must not collect or store card details.
 - Never put Stripe secret keys, webhook secrets or Supabase service-role keys in browser or APK code.
 - Payment amounts and payment status must be verified server-side with Stripe; never trust a success message sent by the client.
