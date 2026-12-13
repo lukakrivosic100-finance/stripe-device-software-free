@@ -54,11 +54,9 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const businessId = String(body?.business_id ?? "");
-    const country = String(body?.country ?? "GB").toUpperCase();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(businessId)) {
       return json({ error: "A valid business_id is required." }, 400);
     }
-    if (!/^[A-Z]{2}$/.test(country)) return json({ error: "Country must be a two-letter country code." }, 400);
 
     const origin = req.headers.get("Origin");
     if (!origin) return json({ error: "Open FreePOS in a browser to start Stripe onboarding." }, 400);
@@ -83,6 +81,9 @@ Deno.serve(async (req: Request) => {
       .eq("business_id", businessId)
       .maybeSingle();
     if (savedError) throw savedError;
+
+    const country = String(business.country_code ?? "GB").toUpperCase();
+    if (!/^[A-Z]{2}$/.test(country)) return json({ error: "The business country setting is invalid." }, 400);
 
     let stripeAccountId = saved?.stripe_account_id as string | null;
     if (!stripeAccountId) {
