@@ -8,14 +8,23 @@ This repository contains the first front-end preview: a responsive business work
 
 **Important:** This is a front-end preview only. It does not yet create real accounts, persist products, connect Stripe, or process payments. Do not use it to take live payments.
 
+## Agreed product direction
+
+- **Web app:** The main FreePOS dashboard will work in desktop browsers and on iPhone/iPad browsers (including Add to Home Screen).
+- **Android app:** A separate Android APK will provide the native environment required for Stripe Terminal Tap to Pay on Android.
+- **iPhone Tap to Pay:** Not in the current scope. iPhone users will use the web app and compatible external Stripe Terminal readers.
+- **One account:** The web app and Android app are intended to use the same business account, catalogue and transaction history.
+- **Pricing:** The intended FreePOS platform price is £0, with no platform subscription or transaction commission. Stripe processing, Terminal/Tap to Pay and hardware charges remain separate.
+
 ## Stack
 
-- React + Vite
+- React + Vite (web dashboard)
 - Supabase (planned: authentication, database, tenant isolation)
 - Stripe Connect (planned: each business connects its own Stripe account)
-- Stripe Terminal (planned: supported readers and connection methods)
+- Stripe Terminal Android SDK + Tap to Pay SDK (planned: Android APK)
+- Stripe Terminal reader integrations (planned: compatible external readers)
 
-## Run locally
+## Run the web preview locally
 
     npm install
     npm run dev
@@ -25,14 +34,18 @@ This repository contains the first front-end preview: a responsive business work
 1. Supabase project, secure authentication and business workspaces.
 2. Persistent products, categories, stock and staff roles.
 3. Stripe Connect onboarding and account status.
-4. Stripe Terminal integration, starting with supported smart readers such as the Reader S700.
-5. Transaction records, refunds, reporting and multi-location support.
-6. Dedicated smart-reader app where Stripe's device platform and approval process allow it.
+4. Secure server-side payment creation and Stripe Terminal connection-token endpoints.
+5. Android APK with Stripe Terminal Android SDK and Tap to Pay on Android.
+6. Compatible external reader support for the web/mobile workflows where Stripe supports the chosen connection method.
+7. Transaction records, refunds, reporting and multi-location support.
+8. Automated Android APK builds and release process.
 
 ## Payment and security principles
 
 - Businesses connect their own Stripe account.
-- Stripe processes payments; the platform must not collect or store card details.
-- Never put Stripe secret keys or Supabase service-role keys in browser code.
+- Stripe processes payments; FreePOS must not collect or store card details.
+- Never put Stripe secret keys, webhook secrets or Supabase service-role keys in browser or APK code.
+- Payment amounts and payment status must be verified server-side with Stripe; never trust a success message sent by the client.
 - Reader compatibility is model-, region- and integration-specific. Bluetooth, local-network and server-driven integrations are not interchangeable.
-- The intended product policy is no platform subscription or transaction commission. Stripe processing and hardware charges remain separate.
+- Android Tap to Pay requires a compatible, supported Android device, NFC, location services and Stripe's required device/security checks. Not every Android phone is guaranteed to work.
+- Do not use the current preview to take live payments.
