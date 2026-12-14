@@ -1,51 +1,52 @@
 # FreePOS
 
-Private point-of-sale software for one owner/operator. This repository is intended for the owner's own business and devices, not as a multi-merchant SaaS platform.
+Private point-of-sale software for one owner/operator.
 
-## Current status
+## Cloudflare backend
 
-This repository contains the first front-end preview: a responsive business workspace, sample dashboard, interactive point-of-sale basket, local product catalogue with add-product flow, and preview pages for sales, team, locations, devices and settings.
+The backend is deployed as a Cloudflare Worker named `freepos-api` and uses the Cloudflare D1 database `freepos-main` in the EU jurisdiction.
 
-**Important:** The web app is a front-end preview and the Android project is an initial native scaffold. Neither currently creates real accounts, persists products, connects to Stripe, nor processes payments. Do not use either to take live payments.
+- Worker URL: `https://freepos-api.lukakrivosic100.workers.dev`
+- D1 database: `freepos-main`
+- Database tables: `products`, `sales`, `sale_items`, `payment_links`, `settings`, and `pending_checkouts`.
+- Worker source: `cloudflare/worker.js`
+- Wrangler config: `cloudflare/wrangler.jsonc`
 
-## Agreed product direction
+### Required Cloudflare secrets
 
-- **Web app:** The main FreePOS dashboard will work in desktop browsers and on iPhone/iPad browsers (including Add to Home Screen).
-- **Android app:** A separate Android APK will provide the native environment required for Stripe Terminal Tap to Pay on Android.
-- **iPhone Tap to Pay:** Not in the current scope. iPhone users will use the web app and compatible external Stripe Terminal readers.
-- **Single-owner use:** One private owner account is used across the web app and Android app, sharing one catalogue and transaction history. No public merchant registration or other businesses' accounts.
+Before signing in or using Stripe, configure these secrets for the `freepos-api` Worker in Cloudflare Dashboard → Workers & Pages → freepos-api → Settings → Variables and Secrets:
 
-## Stack
+1. `OWNER_PASSWORD` — choose a strong private password for the FreePOS owner login.
+2. `STRIPE_SECRET_KEY` — use the Stripe **Sandbox/Test** secret key beginning with `sk_test_`. Never use a live key during setup.
+3. `AUTH_SECRET` is already generated and stored as a Worker secret.
 
-- React + Vite (web dashboard)
-- Kotlin Android app scaffold in `/android` (Stripe Terminal Android SDK dependencies added; payment flow not yet implemented)
-- Supabase (planned: private owner authentication and database)
-- Stripe (planned: direct integration with the owner's own Stripe account; no Stripe Connect)
-- Stripe Terminal Android SDK + Tap to Pay SDK (planned: Android APK)
-- Stripe Terminal reader integrations (planned: compatible external readers)
+Do not put secrets in GitHub, browser code, or messages. The Worker validates owner login and signs short-lived access tokens. The API only accepts requests from the GitHub Pages site configured in `cloudflare/worker.js`, plus localhost for development.
 
-## Run the web preview locally
+### Local Worker development
 
-    npm install
-    npm run dev
+From the `cloudflare` directory:
 
-## Planned implementation order
+    npx wrangler dev
 
-1. Supabase project, secure authentication and business workspaces.
-2. Persistent products, categories, stock and staff roles.
-3. Securely configure the owner's own Stripe account credentials in server-side secrets.
-4. Secure server-side payment creation and Stripe Terminal connection-token endpoints for that same Stripe account.
-5. Complete and test the Android app with Stripe Terminal Android SDK and Tap to Pay on Android.
-6. Compatible external reader support for the web/mobile workflows where Stripe supports the chosen connection method.
-7. Transaction records, refunds, reporting and multi-location support.
-8. Automated Android APK builds and release process.
+To deploy changes:
 
-## Payment and security principles
+    npx wrangler deploy
 
-- Only the owner connects their own Stripe account directly; there is no merchant onboarding or Stripe Connect.
-- Stripe processes payments; FreePOS must not collect or store card details.
-- Never put Stripe secret keys, webhook secrets or Supabase service-role keys in browser or APK code.
-- Payment amounts and payment status must be verified server-side with Stripe; never trust a success message sent by the client.
-- Reader compatibility is model-, region- and integration-specific. Bluetooth, local-network and server-driven integrations are not interchangeable.
-- Android Tap to Pay requires a compatible, supported Android device, NFC, location services and Stripe's required device/security checks. Not every Android phone is guaranteed to work.
-- Do not use the current preview to take live payments.
+### D1 schema
+
+The D1 schema is initialized in the Cloudflare account. It includes product catalogue, stock, sales, sale items, saved payment links, app settings and pending Stripe checkouts.
+
+## Current implementation status
+
+- Cloudflare D1 database: created and initialized.
+- Cloudflare Worker: deployed with D1 binding and owner-login / data / Stripe API routes.
+- Stripe: not connected until the owner adds the Sandbox secret key in Cloudflare.
+- Frontend: still needs its owner login and remote D1 sync UI wired to the API.
+- Do not use the app for live payments until Stripe integration is fully configured and tested.
+
+## Security
+
+- Never expose Stripe secret keys in frontend code or GitHub.
+- Use Stripe test mode for development and test card numbers only.
+- Payment success must be confirmed by retrieving the Checkout Session from Stripe, not by trusting the browser redirect.
+- Keep independent backups of accounting and transaction data.
