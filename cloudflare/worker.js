@@ -12,7 +12,7 @@ async function recordPaidCheckout(env,session){if(session.payment_status!=="paid
 
 export default {async fetch(req,env){const origin=req.headers.get("Origin")||"";if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(origin)});if(origin&&!ALLOWED.has(origin))return reply({error:"Origin not allowed"},403,origin);const u=new URL(req.url),p=u.pathname;
 try{
-if(p==="/health")return reply({ok:true,database:!!env.DB,stripeConfigured:!!env.STRIPE_SECRET_KEY},200,origin);
+if(p==="/health")return reply({ok:true,database:!!env.DB,ownerConfigured:!!env.OWNER_PASSWORD,stripeConfigured:!!env.STRIPE_SECRET_KEY,webhookConfigured:!!env.STRIPE_WEBHOOK_SECRET},200,origin);
 if(p==="/stripe-webhook"&&req.method==="POST"){const raw=await req.text();if(!await verifyStripeSignature(raw,req.headers.get("Stripe-Signature"),env.STRIPE_WEBHOOK_SECRET))return reply({error:"Invalid Stripe webhook signature"},400,origin);const event=JSON.parse(raw);if(event.type==="checkout.session.completed"||event.type==="checkout.session.async_payment_succeeded")await recordPaidCheckout(env,event.data.object);return reply({received:true},200,origin);}
 
 if(p==="/auth/login"&&req.method==="POST"){const b=await req.json();if(!env.OWNER_PASSWORD||!env.AUTH_SECRET)return reply({error:"Owner password is not configured in Cloudflare yet."},503,origin);if(!await equal(String(b.password||""),env.OWNER_PASSWORD))return reply({error:"Incorrect password"},401,origin);const payload=btoa(JSON.stringify({exp:Date.now()+28800000,sub:"owner"})).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");return reply({token:payload+"."+await mac(env.AUTH_SECRET,payload),expiresIn:28800},200,origin);}
