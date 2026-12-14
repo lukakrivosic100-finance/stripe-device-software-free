@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "freepos-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-14",
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "freepos-main",
+      "database_id": "41a96f16-d647-41fd-aeb8-d3ad354d0d3d"
+    }
+  ]
+}
