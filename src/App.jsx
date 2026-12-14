@@ -94,7 +94,7 @@ export default function App() {
     if (!cart.length) return;
     try {
       setMessage('Creating Stripe Sandbox checkout…');
-      const result = await apiRequest('/checkout-session', { method:'POST', body:{items:cart.map(p=>({id:String(p.id),name:p.name,price_pence:Math.round(p.price*100),quantity:p.qty}))} });
+      const result = await apiRequest('/checkout-session', { method:'POST', body:{items:cart.map(p=>({id:String(p.id),name:p.name,price_pence:Math.round(p.price*100),quantity:p.qty})),return_url:window.location.origin+window.location.pathname} });
       window.location.assign(result.url);
     } catch(error) { setMessage(error.message); }
   }
