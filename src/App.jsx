@@ -14,7 +14,7 @@ const cash = n => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 
 
 export default function App() {
   const [page, setPage] = useState('Overview');
-  const [products, setProducts] = useState(seed);
+  const [products, setProducts] = useState([]);
   const [sales, setSales] = useState([]);
   const [token, setToken] = useState(() => localStorage.getItem('freepos_token') || '');
   const [loginPassword, setLoginPassword] = useState('');
@@ -48,6 +48,7 @@ export default function App() {
   const [modal, setModal] = useState(false);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
+  const [stock, setStock] = useState('0');
   const [message, setMessage] = useState('Sign in to connect to Cloudflare D1');
   const categories = ['All', ...new Set(products.map(p => p.category))];
   const shown = useMemo(() => products.filter(p => (filter === 'All' || p.category === filter) && p.name.toLowerCase().includes(search.toLowerCase())), [products, filter, search]);
@@ -57,10 +58,10 @@ export default function App() {
   async function saveProduct(e) {
     e.preventDefault();
     if (!name.trim() || Number(price) <= 0 || !dataReady) return;
-    const product = { id:String(Date.now()), name:name.trim(), category:'New items', price:Number(price), stock:0 };
+    const product = { id:String(Date.now()), name:name.trim(), category:'New items', price:Number(price), stock:Math.max(0,Number(stock)||0) };
     try {
-      await apiRequest('/products', { method:'POST', body:{ id:product.id, name:product.name, category:product.category, price_pence:Math.round(product.price*100), stock:0 } });
-      setProducts(p => [...p,product]); setName(''); setPrice(''); setModal(false); setMessage('Product saved to Cloudflare D1');
+      await apiRequest('/products', { method:'POST', body:{ id:product.id, name:product.name, category:product.category, price_pence:Math.round(product.price*100), stock:product.stock } });
+      setProducts(p => [...p,product]); setName(''); setPrice(''); setStock('0'); setModal(false); setMessage('Product saved to Cloudflare D1');
     } catch(error) { setMessage(error.message); }
   }
   async function completeCashSale() {
@@ -104,11 +105,11 @@ export default function App() {
       <label className="nav-caption">WORKSPACE</label>{links.map(([label, Icon]) => <button key={label} className={'nav-link '+(page===label?'active':'')} onClick={()=>setPage(label)}><Icon size={17}/>{label}</button>)}
       <div className="sidebar-foot"><div className="help"><CircleHelp size={18}/><b>Need a hand?</b><p>Setup guides and help for your business.</p></div><div className="user"><b>YB</b><div><strong>Owner account</strong><small>Private access</small></div></div></div>
     </aside>
-    <main className="main"><header><div>Workspace <span>/</span> <b>{page}</b></div><div className="top-right"><i/> Demo mode <b className="avatar">YB</b></div></header>
+    <main className="main"><header><div>Workspace <span>/</span> <b>{page}</b></div><div className="top-right"><i/> Cloudflare connected <button className="plain" onClick={()=>{localStorage.removeItem('freepos_token');setToken('');setDataReady(false);}}>Log out</button><b className="avatar">YB</b></div></header>
       <div className="content">
         {page === 'Overview' && <><div className="heading"><div><small>YOUR BUSINESS</small><h1>Good afternoon</h1><p>Here’s what’s happening with your business today.</p></div><button className="primary" onClick={()=>setPage('Point of sale')}><ShoppingCart size={16}/> Open point of sale</button></div>
           <div className="banner"><ShieldCheck size={23}/><div><b>Your workspace is ready to explore</b><p>Your products and sales sync through your private Cloudflare database.</p></div><button onClick={()=>setPage('Settings')}>Set up workspace →</button></div>
-          <div className="stats">{[['Recorded sales',cash(sales.reduce((sum,sale)=>sum+sale.total,0)),'Saved cash sales'],['Transactions',sales.length,'Recorded on this device'],['Products',products.length,'In your catalogue'],['Payment methods','Cash','Card integration coming next']].map(x=><section className="card stat" key={x[0]}><span>{x[0]}</span><strong>{x[1]}</strong><small>{x[2]}</small></section>)}</div>
+          <div className="stats">{[['Recorded sales',cash(sales.reduce((sum,sale)=>sum+sale.total,0)),'Saved in Cloudflare D1'],['Transactions',sales.length,'Synced transactions'],['Products',products.length,'In your catalogue'],['Payment methods','Cash + card','Stripe Sandbox']].map(x=><section className="card stat" key={x[0]}><span>{x[0]}</span><strong>{x[1]}</strong><small>{x[2]}</small></section>)}</div>
           <div className="columns"><section className="card panel"><div className="panel-title"><div><h2>Sales overview</h2><p>Weekly performance preview</p></div><span>This week⌄</span></div><div className="bars">{[42,65,51,78,58,90,72].map((v,i)=><div key={i}><i style={{height:v+'%'}}/><small>{['M','T','W','T','F','S','S'][i]}</small></div>)}</div></section><section className="card panel"><h2>Recent activity</h2><p>Latest workspace events</p>{['Card payment · Register 01','Product added · Bakery','Card payment · Register 02','Stock updated · Drinks'].map((x,i)=><div className="activity" key={x}><span><Activity size={15}/></span><div><b>{x}</b><small>{['Just now','24 min ago','42 min ago','1 hour ago'][i]}</small></div></div>)}</section></div>
         </>}
         {page === 'Point of sale' && <><div className="heading"><div><small>CHECKOUT</small><h1>Point of sale</h1><p>Add products to a basket and record cash payments.</p></div><span className="demo">● Cloudflare D1 · Stripe Sandbox</span></div><div className="pos"><section className="card catalogue"><div className="panel-title"><div><h2>Products</h2><p>Select an item to add it to the basket</p></div><div className="search"><Search size={15}/><input placeholder="Search products" value={search} onChange={e=>setSearch(e.target.value)}/></div></div><div className="filters">{categories.map(c=><button className={filter===c?'chosen':''} onClick={()=>setFilter(c)} key={c}>{c}</button>)}</div><div className="product-grid">{shown.map(p=><button className="product" onClick={()=>add(p)} key={p.id}><span><ShoppingBag size={23}/></span><b>{p.name}</b><small>{p.category}</small><strong>{cash(p.price)}</strong></button>)}</div></section><section className="card basket"><div className="panel-title"><div><h2>Current order</h2><p>{cart.reduce((s,p)=>s+p.qty,0)} items</p></div><button className="plain" onClick={()=>setCart([])}>Clear</button></div>{!cart.length?<div className="empty"><ShoppingCart size={28}/><b>Your basket is empty</b><small>Add products to get started</small></div>:cart.map(p=><div className="basket-line" key={p.id}><div><b>{p.name}</b><small>{cash(p.price)} each</small></div><button onClick={()=>setCart(old=>old.flatMap(x=>x.id===p.id?(x.qty>1?[{...x,qty:x.qty-1}]:[]):x))}>−</button><span>{p.qty}</span><button onClick={()=>add(p)}>+</button><strong>{cash(p.qty*p.price)}</strong></div>)}<div className="total"><span>Total</span><b>{cash(total)}</b></div><button className="charge" disabled={!cart.length || !dataReady} onClick={completeCashSale}>Record cash sale · {cash(total)}</button><small className="safe">Records cash received; does not charge a card</small><button className="charge" disabled={!cart.length} onClick={payByCard}>Pay by card · Stripe Sandbox</button><button className="plain" disabled={!cart.length} onClick={createPaymentLink}>Generate payment link</button>{paymentLink && <div className="generated-link"><b>Payment link ready</b><a href={paymentLink} target="_blank" rel="noreferrer">{paymentLink}</a><button className="plain" onClick={()=>navigator.clipboard.writeText(paymentLink)}>Copy link</button></div>}</section></div></>}
@@ -119,6 +120,6 @@ export default function App() {
         {!['Overview','Point of sale','Products','Sales','Devices','Settings'].includes(page) && <section className="card placeholder"><h2>{page}</h2><p>This workspace feature is planned for a later build.</p></section>}
       </div><footer><span>freepos. · Private point of sale</span><span>{message}</span><span>Preview build · Not connected to live payments</span></footer>
     </main>
-    {modal && <div className="overlay" onClick={()=>setModal(false)}><form className="dialog" onSubmit={saveProduct} onClick={e=>e.stopPropagation()}><h2>Add a product</h2><label>Product name<input value={name} onChange={e=>setName(e.target.value)} required placeholder="e.g. Latte"/></label><label>Price (£)<input type="number" min="0.01" step="0.01" value={price} onChange={e=>setPrice(e.target.value)} required placeholder="3.50"/></label><div><button type="button" onClick={()=>setModal(false)}>Cancel</button><button className="primary">Add product</button></div></form></div>}
+    {modal && <div className="overlay" onClick={()=>setModal(false)}><form className="dialog" onSubmit={saveProduct} onClick={e=>e.stopPropagation()}><h2>Add a product</h2><label>Product name<input value={name} onChange={e=>setName(e.target.value)} required placeholder="e.g. Latte"/></label><label>Price (£)<input type="number" min="0.01" step="0.01" value={price} onChange={e=>setPrice(e.target.value)} required placeholder="3.50"/></label><label>Opening stock<input type="number" min="0" step="1" value={stock} onChange={e=>setStock(e.target.value)} required/></label><div><button type="button" onClick={()=>setModal(false)}>Cancel</button><button className="primary">Add product</button></div></form></div>}
   </div>;
 }
