@@ -1,4 +1,4 @@
-const ALLOWED = new Set(["https://lukakrivosic100-finance.github.io","http://localhost:5173","http://127.0.0.1:5173"]);
+const ALLOWED = new Set(["https://freepos-app.lukakrivosic100.workers.dev","https://lukakrivosic100-finance.github.io","http://localhost:5173","http://127.0.0.1:5173"]);
 const te = new TextEncoder();
 const cors = origin => ({ "Access-Control-Allow-Origin": ALLOWED.has(origin) ? origin : "null", "Access-Control-Allow-Methods":"GET,POST,OPTIONS", "Access-Control-Allow-Headers":"Content-Type,Authorization", "Vary":"Origin" });
 const reply = (data,status,origin) => new Response(JSON.stringify(data),{status:status||200,headers:{"Content-Type":"application/json",...cors(origin)}});
