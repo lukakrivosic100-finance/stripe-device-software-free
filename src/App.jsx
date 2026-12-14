@@ -34,6 +34,21 @@ export default function App() {
         setSales((salesResult.sales || []).map(s => ({ id:s.id, date:s.occurred_at, paymentMethod:s.payment_method === 'cash' ? 'Cash' : 'Card', status:s.status, total:s.total_pence/100, items:s.items || [] })));
         setDataReady(true);
         setMessage('Connected · Products and sales sync through Cloudflare D1');
+        const query = new URLSearchParams(window.location.search);
+        if (query.get('payment') === 'success' && query.get('session_id')) {
+          try {
+            const verified = await apiRequest('/verify-session?session_id=' + encodeURIComponent(query.get('session_id')));
+            if (verified.payment_status === 'paid') {
+              const latest = await apiRequest('/sales');
+              if (active) setSales((latest.sales || []).map(s => ({ id:s.id, date:s.occurred_at, paymentMethod:s.payment_method === 'cash' ? 'Cash' : 'Card', status:s.status, total:s.total_pence/100, items:s.items || [] })));
+              if (active) setMessage('Stripe payment confirmed and saved to sales');
+            } else if (active) setMessage('Stripe has not confirmed this payment yet');
+          } catch (error) { if (active) setMessage(error.message); }
+          finally { window.history.replaceState({}, document.title, window.location.pathname); }
+        } else if (query.get('payment') === 'cancelled') {
+          setMessage('Card payment cancelled · No sale recorded');
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
       } catch (error) {
         if (!active) return;
         if (error.message.toLowerCase().includes('sign in')) { localStorage.removeItem('freepos_token'); setToken(''); }
