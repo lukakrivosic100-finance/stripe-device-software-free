@@ -1,137 +1,22 @@
-const STRIPE_API = "https://api.stripe.com/v1";
-const MAX_TOTAL_PENCE = 10000000;
-
-function corsHeaders() {
-  return {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Max-Age": "86400"
-  };
-}
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders() }
-  });
-}
-async function tokenMatches(provided, expected) {
-  if (!provided || !expected) return false;
-  const enc = new TextEncoder();
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest("SHA-256", enc.encode(provided)),
-    crypto.subtle.digest("SHA-256", enc.encode(expected))
-  ]);
-  return crypto.subtle.timingSafeEqual(a, b);
-}
-async function stripeRequest(env, path, params, method = "POST") {
-  if (!env.STRIPE_SECRET_KEY) throw new Error("Stripe Sandbox secret key has not been configured in Cloudflare.");
-  const response = await fetch(STRIPE_API + path, {
-    method,
-    headers: {
-      Authorization: "Bearer " + env.STRIPE_SECRET_KEY,
-      ...(params ? { "Content-Type": "application/x-www-form-urlencoded" } : {})
-    },
-    body: params ? params.toString() : undefined
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    console.error(JSON.stringify({ message: "Stripe API request failed", status: response.status, type: data?.error?.type }));
-    throw new Error(data?.error?.message || "Stripe request failed.");
-  }
-  return data;
-}
-function readItems(input) {
-  if (!Array.isArray(input) || input.length < 1 || input.length > 50) throw new Error("Add between 1 and 50 items.");
-  let total = 0;
-  const items = input.map(item => {
-    const name = String(item.name || "").trim().slice(0, 100);
-    const unitAmount = Number(item.unit_amount);
-    const quantity = Number(item.quantity);
-    if (!name || !Number.isSafeInteger(unitAmount) || unitAmount < 50 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
-      throw new Error("Each item needs a name, a price of at least £0.50, and a quantity from 1 to 100.");
-    }
-    total += unitAmount * quantity;
-    return { name, unit_amount: unitAmount, quantity };
-  });
-  if (total > MAX_TOTAL_PENCE) throw new Error("The total is above the current FreePOS test limit.");
-  return items;
-}
-async function handle(request, env) {
-  const url = new URL(request.url);
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
-  if (url.pathname === "/health" && request.method === "GET") {
-    return json({ ok: true, service: "FreePOS Stripe API", stripeConfigured: Boolean(env.STRIPE_SECRET_KEY), accessConfigured: Boolean(env.FREEPOS_API_TOKEN) });
-  }
-  if (!["/checkout-session", "/payment-link", "/verify-session"].includes(url.pathname)) return json({ error: "Not found" }, 404);
-  if (!env.FREEPOS_API_TOKEN || !env.STRIPE_SECRET_KEY) return json({ error: "Backend setup is incomplete. Add the required Cloudflare secrets first." }, 503);
-  const authorization = request.headers.get("Authorization") || "";
-  if (!await tokenMatches(authorization.replace(/^Bearer\s+/i, ""), env.FREEPOS_API_TOKEN)) return json({ error: "Not authorised." }, 401);
-
-  try {
-    if (url.pathname === "/verify-session" && request.method === "GET") {
-      const id = url.searchParams.get("session_id");
-      if (!id || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(id)) return json({ error: "A valid checkout session ID is required." }, 400);
-      const session = await stripeRequest(env, "/checkout/sessions/" + encodeURIComponent(id), null, "GET");
-      return json({
-        id: session.id,
-        payment_status: session.payment_status,
-        status: session.status,
-        amount_total: session.amount_total,
-        currency: session.currency
-      });
-    }
-
-    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-    const body = await request.json();
-    const items = readItems(body.items);
-    const origin = request.headers.get("Origin");
-    if (!origin || !/^https?:\/\//.test(origin)) return json({ error: "The FreePOS page origin is required." }, 400);
-    const successUrl = origin + "/?freepos_payment=success&session_id={CHECKOUT_SESSION_ID}";
-    const cancelUrl = origin + "/?freepos_payment=cancelled";
-
-    if (url.pathname === "/checkout-session") {
-      const params = new URLSearchParams();
-      params.set("mode", "payment");
-      params.set("success_url", successUrl);
-      params.set("cancel_url", cancelUrl);
-      params.set("client_reference_id", "freepos-" + crypto.randomUUID());
-      items.forEach((item, i) => {
-        params.set(`line_items[${i}][price_data][currency]`, "gbp");
-        params.set(`line_items[${i}][price_data][product_data][name]`, item.name);
-        params.set(`line_items[${i}][price_data][unit_amount]`, String(item.unit_amount));
-        params.set(`line_items[${i}][quantity]`, String(item.quantity));
-      });
-      const session = await stripeRequest(env, "/checkout/sessions", params);
-      return json({ id: session.id, url: session.url });
-    }
-
-    if (url.pathname === "/payment-link") {
-      const params = new URLSearchParams();
-      params.set("after_completion[type]", "redirect");
-      params.set("after_completion[redirect][url]", origin + "/?freepos_payment=link-complete");
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const priceParams = new URLSearchParams();
-        priceParams.set("currency", "gbp");
-        priceParams.set("unit_amount", String(item.unit_amount));
-        priceParams.set("product_data[name]", item.name);
-        const price = await stripeRequest(env, "/prices", priceParams);
-        params.set(`line_items[${i}][price]`, price.id);
-        params.set(`line_items[${i}][quantity]`, String(item.quantity));
-      }
-      params.set("metadata[created_by]", "FreePOS");
-      const link = await stripeRequest(env, "/payment_links", params);
-      return json({ id: link.id, url: link.url, active: link.active });
-    }
-    return json({ error: "Not found" }, 404);
-  } catch (error) {
-    console.error(JSON.stringify({ message: "FreePOS Stripe API error", error: error instanceof Error ? error.message : String(error) }));
-    return json({ error: error instanceof Error ? error.message : "Request failed." }, 400);
-  }
-}
-export default {
-  async fetch(request, env) {
-    return handle(request, env);
-  }
-};
+const ALLOWED = new Set(["https://lukakrivosic100-finance.github.io","http://localhost:5173","http://127.0.0.1:5173"]);
+const te = new TextEncoder();
+const cors = origin => ({ "Access-Control-Allow-Origin": ALLOWED.has(origin) ? origin : "null", "Access-Control-Allow-Methods":"GET,POST,OPTIONS", "Access-Control-Allow-Headers":"Content-Type,Authorization", "Vary":"Origin" });
+const reply = (data,status,origin) => new Response(JSON.stringify(data),{status:status||200,headers:{"Content-Type":"application/json",...cors(origin)}});
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+async function mac(secret,value){const k=await crypto.subtle.importKey("raw",te.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64(await crypto.subtle.sign("HMAC",k,te.encode(value)));}
+async function equal(a,b){const [x,y]=await Promise.all([crypto.subtle.digest("SHA-256",te.encode(a)),crypto.subtle.digest("SHA-256",te.encode(b))]);return crypto.subtle.timingSafeEqual(x,y);}
+async function valid(env,token){if(!env.AUTH_SECRET||!token)return false;const p=token.split(".");if(p.length!==2||!await equal(await mac(env.AUTH_SECRET,p[0]),p[1]))return false;try{return JSON.parse(atob(p[0].replace(/-/g,"+").replace(/_/g,"/"))).exp>Date.now();}catch{return false;}}
+async function stripe(env,path,params,method="POST"){if(!env.STRIPE_SECRET_KEY)throw Error("Stripe Sandbox key is not configured in Cloudflare.");const r=await fetch("https://api.stripe.com/v1"+path,{method,headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY,...(params?{"Content-Type":"application/x-www-form-urlencoded"}:{})},body:params?.toString()});const d=await r.json();if(!r.ok)throw Error(d?.error?.message||"Stripe API error");return d;}
+export default {async fetch(req,env){const origin=req.headers.get("Origin")||"";if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(origin)});if(origin&&!ALLOWED.has(origin))return reply({error:"Origin not allowed"},403,origin);const u=new URL(req.url),p=u.pathname;
+try{
+if(p==="/health")return reply({ok:true,database:!!env.DB,stripeConfigured:!!env.STRIPE_SECRET_KEY},200,origin);
+if(p==="/auth/login"&&req.method==="POST"){const b=await req.json();if(!env.OWNER_PASSWORD||!env.AUTH_SECRET)return reply({error:"Owner password is not configured in Cloudflare yet."},503,origin);if(!await equal(String(b.password||""),env.OWNER_PASSWORD))return reply({error:"Incorrect password"},401,origin);const payload=btoa(JSON.stringify({exp:Date.now()+28800000,sub:"owner"})).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");return reply({token:payload+"."+await mac(env.AUTH_SECRET,payload),expiresIn:28800},200,origin);}
+const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");if(!await valid(env,token))return reply({error:"Please sign in again."},401,origin);
+if(p==="/products"&&req.method==="GET"){const r=await env.DB.prepare("SELECT id,name,category,price_pence,stock FROM products WHERE active=1 ORDER BY name").all();return reply({products:r.results||[]},200,origin);}
+if(p==="/products"&&req.method==="POST"){const b=await req.json(),id=String(b.id||crypto.randomUUID()),name=String(b.name||"").trim(),category=String(b.category||"General"),price=Number(b.price_pence),stock=Number(b.stock||0);if(!name||!Number.isSafeInteger(price)||price<0||!Number.isSafeInteger(stock)||stock<0)return reply({error:"Invalid product"},400,origin);await env.DB.prepare("INSERT INTO products(id,name,category,price_pence,stock) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,category=excluded.category,price_pence=excluded.price_pence,stock=excluded.stock,active=1,updated_at=CURRENT_TIMESTAMP").bind(id,name,category,price,stock).run();return reply({ok:true,id},200,origin);}
+if(p==="/sales"&&req.method==="GET"){const r=await env.DB.prepare("SELECT id,occurred_at,payment_method,status,total_pence,stripe_session_id FROM sales ORDER BY occurred_at DESC LIMIT 500").all();return reply({sales:r.results||[]},200,origin);}
+if(p==="/sales/cash"&&req.method==="POST"){const b=await req.json();if(!Array.isArray(b.items)||!b.items.length)return reply({error:"Basket is empty"},400,origin);const ids=b.items.map(i=>String(i.id));const rows=await env.DB.prepare("SELECT id,name,price_pence,stock FROM products WHERE active=1 AND id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();const map=new Map((rows.results||[]).map(x=>[x.id,x]));let total=0;const items=[];for(const it of b.items){const x=map.get(String(it.id)),q=Number(it.quantity);if(!x||!Number.isInteger(q)||q<1||x.stock<q)throw Error("Product unavailable or insufficient stock");total+=x.price_pence*q;items.push({...x,quantity:q});}const id="sale-"+crypto.randomUUID(),date=new Date().toISOString();const ops=[env.DB.prepare("INSERT INTO sales(id,occurred_at,payment_method,status,total_pence) VALUES(?,?,?,?,?)").bind(id,date,"cash","Paid",total),...items.map(x=>env.DB.prepare("INSERT INTO sale_items(sale_id,product_id,product_name,unit_price_pence,quantity) VALUES(?,?,?,?,?)").bind(id,x.id,x.name,x.price_pence,x.quantity)),...items.map(x=>env.DB.prepare("UPDATE products SET stock=MAX(0,stock-?) WHERE id=?").bind(x.quantity,x.id))];await env.DB.batch(ops);return reply({ok:true,sale:{id,occurred_at:date,payment_method:"cash",status:"Paid",total_pence:total,items}},200,origin);}
+if((p==="/checkout-session"||p==="/payment-link")&&req.method==="POST"){const b=await req.json();if(!Array.isArray(b.items)||!b.items.length||b.items.length>50)throw Error("Invalid basket");const items=b.items.map(x=>({name:String(x.name),price:Number(x.price_pence),qty:Number(x.quantity)}));if(items.some(x=>!x.name||!Number.isSafeInteger(x.price)||x.price<1||!Number.isSafeInteger(x.qty)||x.qty<1))throw Error("Invalid basket item");const params=new URLSearchParams();if(p==="/checkout-session"){params.set("mode","payment");params.set("success_url",origin+"/?payment=success&session_id={CHECKOUT_SESSION_ID}");params.set("cancel_url",origin+"/?payment=cancelled");items.forEach((x,i)=>{params.set("line_items["+i+"][price_data][currency]","gbp");params.set("line_items["+i+"][price_data][product_data][name]",x.name);params.set("line_items["+i+"][price_data][unit_amount]",String(x.price));params.set("line_items["+i+"][quantity]",String(x.qty));});const s=await stripe(env,"/checkout/sessions",params);return reply({id:s.id,url:s.url},200,origin);}for(let i=0;i<items.length;i++){const x=items[i],pr=await stripe(env,"/prices",new URLSearchParams({currency:"gbp",unit_amount:String(x.price),"product_data[name]":x.name}));params.set("line_items["+i+"][price]",pr.id);params.set("line_items["+i+"][quantity]",String(x.qty));}const link=await stripe(env,"/payment_links",params);await env.DB.prepare("INSERT INTO payment_links(id,stripe_payment_link_id,url,label,amount_pence) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),link.id,link.url,items.map(x=>x.name).join(", ").slice(0,120),items.reduce((s,x)=>s+x.price*x.qty,0)).run();return reply({id:link.id,url:link.url},200,origin);}
+if(p==="/verify-session"&&req.method==="GET"){const id=u.searchParams.get("session_id");if(!id)return reply({error:"Missing session id"},400,origin);const s=await stripe(env,"/checkout/sessions/"+encodeURIComponent(id),null,"GET");return reply({id:s.id,payment_status:s.payment_status,status:s.status,amount_total:s.amount_total,currency:s.currency},200,origin);}
+return reply({error:"Not found"},404,origin);
+}catch(e){console.error(JSON.stringify({path:p,error:e instanceof Error?e.message:String(e)}));return reply({error:e instanceof Error?e.message:"Request failed"},400,origin);}}};
