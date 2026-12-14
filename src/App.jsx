@@ -86,7 +86,7 @@ export default function App() {
   async function createPaymentLink() {
     if (!cart.length) return;
     try {
-      const result = await apiRequest('/payment-link', { method:'POST', body:{items:cart.map(p=>({name:p.name,price_pence:Math.round(p.price*100),quantity:p.qty}))} });
+      const result = await apiRequest('/payment-link', { method:'POST', body:{items:cart.map(p=>({id:String(p.id),name:p.name,price_pence:Math.round(p.price*100),quantity:p.qty}))} });
       setPaymentLink(result.url); setMessage('Stripe payment link created');
     } catch(error) { setMessage(error.message); }
   }
