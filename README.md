@@ -47,7 +47,7 @@ Subscribe to these events:
 - `checkout.session.completed`
 - `checkout.session.async_payment_succeeded`
 
-Copy the endpoint signing secret (`whsec_...`) into the Cloudflare Worker secret named `STRIPE_WEBHOOK_SECRET`. Do not paste it into GitHub or chat. This webhook currently handles Checkout Sessions; Payment Link payment recording still needs its own item-mapping work.
+Copy the endpoint signing secret (`whsec_...`) into the Cloudflare Worker secret named `STRIPE_WEBHOOK_SECRET`. Do not paste it into GitHub or chat. This webhook currently handles Checkout Sessions; Payment Link items are also stored so paid Payment Link checkouts can be recorded by the webhook.
 
 ## Security and testing
 
