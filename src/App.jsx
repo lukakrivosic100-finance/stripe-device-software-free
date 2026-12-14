@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getLocalData, setLocalData } from './storage.js';
 import { Activity, BarChart3, Boxes, Building2, ChevronDown, CircleHelp, CreditCard, LayoutDashboard, Plus, Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Store, Users, Wifi } from 'lucide-react';
 
 const seed = [
@@ -14,13 +15,26 @@ const cash = n => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 
 export default function App() {
   const [page, setPage] = useState('Overview');
   const [products, setProducts] = useState(seed);
+  const [storageReady, setStorageReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getLocalData('products').then(saved => {
+      if (!active) return;
+      if (Array.isArray(saved)) setProducts(saved);
+      setStorageReady(true);
+    }).catch(() => { if (active) setStorageReady(true); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (storageReady) setLocalData('products', products).catch(() => setMessage('Could not save products in this browser'));
+  }, [products, storageReady]);
   const [cart, setCart] = useState([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [modal, setModal] = useState(false);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
-  const [message, setMessage] = useState('Preview workspace · No live payments');
+  const [message, setMessage] = useState('Saved on this device · No live payments');
   const categories = ['All', ...new Set(products.map(p => p.category))];
   const shown = useMemo(() => products.filter(p => (filter === 'All' || p.category === filter) && p.name.toLowerCase().includes(search.toLowerCase())), [products, filter, search]);
   const total = cart.reduce((s, p) => s + p.price * p.qty, 0);
@@ -36,7 +50,7 @@ export default function App() {
     <main className="main"><header><div>Workspace <span>/</span> <b>{page}</b></div><div className="top-right"><i/> Demo mode <b className="avatar">YB</b></div></header>
       <div className="content">
         {page === 'Overview' && <><div className="heading"><div><small>YOUR BUSINESS</small><h1>Good afternoon</h1><p>Here’s what’s happening with your business today.</p></div><button className="primary" onClick={()=>setPage('Point of sale')}><ShoppingCart size={16}/> Open point of sale</button></div>
-          <div className="banner"><ShieldCheck size={23}/><div><b>Your workspace is ready to explore</b><p>This is a front-end preview with sample figures. Connect your accounts during setup.</p></div><button onClick={()=>setPage('Settings')}>Set up workspace →</button></div>
+          <div className="banner"><ShieldCheck size={23}/><div><b>Your workspace is ready to explore</b><p>Your products are saved in this browser. Stripe Sandbox payments are not connected yet.</p></div><button onClick={()=>setPage('Settings')}>Set up workspace →</button></div>
           <div className="stats">{[['Today’s sales','£1,284.50','Illustrative sample'],['Transactions','38','Sample activity'],['Products',products.length,'In your catalogue'],['Team members','4','Sample workspace']].map(x=><section className="card stat" key={x[0]}><span>{x[0]}</span><strong>{x[1]}</strong><small>{x[2]}</small></section>)}</div>
           <div className="columns"><section className="card panel"><div className="panel-title"><div><h2>Sales overview</h2><p>Weekly performance preview</p></div><span>This week⌄</span></div><div className="bars">{[42,65,51,78,58,90,72].map((v,i)=><div key={i}><i style={{height:v+'%'}}/><small>{['M','T','W','T','F','S','S'][i]}</small></div>)}</div></section><section className="card panel"><h2>Recent activity</h2><p>Latest workspace events</p>{['Card payment · Register 01','Product added · Bakery','Card payment · Register 02','Stock updated · Drinks'].map((x,i)=><div className="activity" key={x}><span><Activity size={15}/></span><div><b>{x}</b><small>{['Just now','24 min ago','42 min ago','1 hour ago'][i]}</small></div></div>)}</section></div>
         </>}
