@@ -28,10 +28,6 @@ export default function App() {
     (async () => {
       try {
         let result = await apiRequest('/products');
-        if (!result.products?.length) {
-          for (const p of seed) await apiRequest('/products', { method: 'POST', body: { id: String(p.id), name: p.name, category: p.category, price_pence: Math.round(p.price * 100), stock: p.stock } });
-          result = await apiRequest('/products');
-        }
         const salesResult = await apiRequest('/sales');
         if (!active) return;
         setProducts((result.products || []).map(p => ({ id:p.id, name:p.name, category:p.category, price:p.price_pence/100, stock:p.stock })));
