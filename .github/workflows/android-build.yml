@@ -1,4 +1,4 @@
-name: Android debug build
+name: Android release validation build
 
 on:
   push:
@@ -29,10 +29,10 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
-      - name: Build debug APK
-        run: gradle -p android assembleDebug
-      - name: Upload debug APK
+      - name: Build non-debuggable release APK
+        run: gradle -p android assembleRelease
+      - name: Upload release validation APK
         uses: actions/upload-artifact@v4
         with:
-          name: freepos-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: freepos-android-release-test
+          path: android/app/build/outputs/apk/release/app-release.apk
