@@ -83,8 +83,12 @@ export default function App() {
         setMessage(result?.message || 'Tap to Pay payment failed or was cancelled.');
         return;
       }
-      setMessage(result.message || 'Payment approved by Stripe. Updating sales and stock…');
       setCart([]);
+      if (!result.recorded) {
+        setMessage(result.message || 'Stripe approved the payment. Do not charge again; check Sales and your Stripe Dashboard.');
+        return;
+      }
+      setMessage(result.message || 'Payment approved by Stripe. Updating sales and stock…');
       try {
         const [salesResult, productsResult] = await Promise.all([
           apiRequest('/sales'),
