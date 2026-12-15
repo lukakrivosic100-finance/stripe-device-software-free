@@ -1,6 +1,10 @@
 package com.freepos.android
 
 import android.Manifest
+import android.app.AlertDialog
+import android.location.LocationManager
+import android.provider.Settings
+import android.widget.Toast
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -55,8 +59,25 @@ class MainActivity : AppCompatActivity() {
         val token = pendingToken
         pendingItemsJson = null
         pendingToken = null
-        if (granted && items != null && token != null) startNativePayment(items, token)
-        else if (!granted) sendResult(false, "Location permission is required by Stripe Terminal.")
+        if (granted && items != null && token != null) {
+            Toast.makeText(this, "Location permission granted. Connecting to Stripe…", Toast.LENGTH_LONG).show()
+            val locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if (!locationManager.isLocationEnabled) {
+                AlertDialog.Builder(this)
+                    .setTitle("Turn on location services")
+                    .setMessage("Stripe Terminal needs your phone's location services switched on while connecting to Tap to Pay.")
+                    .setPositiveButton("Open settings") { _, _ ->
+                        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                sendResult(false, "Location permission is granted, but Android location services are switched off.")
+            } else {
+                startNativePayment(items, token)
+            }
+        } else if (!granted) {
+            sendResult(false, "Location permission was not granted. Stripe Terminal cannot connect without it.")
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -65,6 +86,12 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.textZoom = 100
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = false
+            settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             webChromeClient = WebChromeClient()
@@ -137,7 +164,14 @@ class MainActivity : AppCompatActivity() {
                 initializeTerminal()
                 ensureReaderConnected()
 
-                showMessage("Preparing secure card payment…")
+                val modeData = withContext(Dispatchers.IO) {
+                    getJson("/settings/stripe-mode", authToken)
+                }
+                if (modeData.optString("mode") == "live") {
+                    throw IllegalStateException("Stripe Tap to Pay reader connected successfully. Payments are paused because FreePOS is in Live mode. Switch to Test mode before testing a card. No payment has been created or charged.")
+                }
+
+                showMessage("Preparing secure test payment…")
                 val intentData = withContext(Dispatchers.IO) {
                     postJson(
                         "/terminal/payment-intent",
@@ -215,6 +249,26 @@ class MainActivity : AppCompatActivity() {
         Terminal.getInstance().connectReader(reader, configuration)
     }
 
+    private fun getJson(path: String, token: String): JSONObject {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(FreePOSConnectionTokenProvider.API_BASE + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 15000
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream.bufferedReader().use { it.readText() }
+            val json = JSONObject(response)
+            if (code !in 200..299) throw IllegalStateException(json.optString("error", "FreePOS could not check Stripe mode."))
+            return json
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private fun postJson(path: String, body: JSONObject, token: String): JSONObject {
         var connection: HttpURLConnection? = null
         try {
@@ -254,6 +308,15 @@ class MainActivity : AppCompatActivity() {
                 "window.freeposTapToPayResult && window.freeposTapToPayResult($result);",
                 null
             )
+            if (!success) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("FreePOS · Tap to Pay")
+                    .setMessage(message)
+                    .setPositiveButton("OK", null)
+                    .show()
+            } else {
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
