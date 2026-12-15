@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
-                    if (uri.host == "stripe-device-software-free.lukakrivos100.workers.dev") return false
+                    if (uri.host == "stripe-device-software-free.lukakrivosic100.workers.dev") return false
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri.toString())))
                     return true
                 }
@@ -251,7 +251,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val POS_URL = "https://stripe-device-software-free.lukakrivos100.workers.dev"
+        private const val POS_URL = "https://stripe-device-software-free.lukakrivosic100.workers.dev"
         private const val STRIPE_LOCATION_ID = "tml_Gxz4Sgnk8i3WZ"
     }
 }
