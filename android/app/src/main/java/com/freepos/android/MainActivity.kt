@@ -152,9 +152,10 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                     if (!confirmation.optBoolean("ok")) {
-                        throw IllegalStateException("Stripe approved the payment, but FreePOS has not yet confirmed the sale record. Check the Sales page before retrying.")
+                        sendResult(true, "Stripe approved the payment, but FreePOS could not confirm the sale record. Do not charge again; check Sales and your Stripe Dashboard.", false)
+                        return@launch
                     }
-                    sendResult(true, "Payment approved by Stripe and recorded in FreePOS.")
+                    sendResult(true, "Payment approved by Stripe and recorded in FreePOS.", true)
                 } else {
                     sendResult(false, "Payment did not complete. Status: ${processed.status}")
                 }
@@ -231,9 +232,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun sendResult(success: Boolean, message: String) {
+    private fun sendResult(success: Boolean, message: String, recorded: Boolean = false) {
         runOnUiThread {
-            val result = JSONObject().put("success", success).put("message", message)
+            val result = JSONObject().put("success", success).put("message", message).put("recorded", recorded)
             webView.evaluateJavascript(
                 "window.freeposTapToPayResult && window.freeposTapToPayResult($result);",
                 null
