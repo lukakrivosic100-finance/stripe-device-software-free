@@ -81,7 +81,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="Development preview — live payments are not available yet."
+                    android:text="Reader connection preview. Do not take customer payments until the basket and payment collection flow is completed and tested."
                     android:textColor="#A15C12"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -91,7 +91,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="Your FreePOS web dashboard remains the place to manage products, staff and reports. This Android app will handle native Tap to Pay after secure Stripe setup is completed."
+            android:text="Sign in with your FreePOS owner password. The app will securely request a Stripe Terminal connection token and ask Stripe to validate Tap to Pay on this Android phone."
             android:textColor="#64748B"
             android:textSize="14sp" />
     </LinearLayout>
