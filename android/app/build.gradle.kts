@@ -13,8 +13,19 @@ android {
         applicationId = "com.freepos.android"
         minSdk = 33
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    buildTypes {
+        getByName("release") {
+            // Temporary internal validation build: non-debuggable, signed with
+            // the Android debug certificate so it can be installed for testing.
+            // Replace with a private release keystore before public distribution.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures { buildConfig = true }
