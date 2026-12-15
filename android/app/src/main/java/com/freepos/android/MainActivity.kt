@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.nfc.NfcAdapter
+import android.content.pm.PackageManager
 import android.webkit.WebResourceRequest
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -34,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -89,6 +92,15 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (authToken.isBlank()) {
                     sendResult(false, "Please sign in to FreePOS again.")
+                    return@runOnUiThread
+                }
+                showMessage("Checking NFC and Stripe Tap to Pay on this phone…")
+                if (!packageManager.hasSystemFeature(PackageManager.FEATURE_NFC)) {
+                    sendResult(false, "This phone does not report NFC support.")
+                    return@runOnUiThread
+                }
+                if (NfcAdapter.getDefaultAdapter(this@MainActivity)?.isEnabled != true) {
+                    sendResult(false, "NFC is switched off. Turn on NFC in Android Settings, then try again.")
                     return@runOnUiThread
                 }
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -187,9 +199,12 @@ class MainActivity : AppCompatActivity() {
 
     private suspend fun ensureReaderConnected() {
         if (Terminal.getInstance().connectionStatus == ConnectionStatus.CONNECTED) return
-        val reader = Terminal.getInstance().discoverReaders(
-            DiscoveryConfiguration.TapToPayDiscoveryConfiguration(isSimulated = false)
-        ).first { it.isNotEmpty() }.firstOrNull()
+        val discovered = withTimeout(30000) {
+            Terminal.getInstance().discoverReaders(
+                DiscoveryConfiguration.TapToPayDiscoveryConfiguration(isSimulated = false)
+            ).first { it.isNotEmpty() }
+        }
+        val reader = discovered.firstOrNull()
             ?: throw IllegalStateException("Stripe did not find a Tap to Pay reader on this phone.")
 
         val configuration = ConnectionConfiguration.TapToPayConnectionConfiguration(
