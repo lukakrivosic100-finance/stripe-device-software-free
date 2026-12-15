@@ -76,6 +76,39 @@ export default function App() {
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('0');
   const [message, setMessage] = useState('Sign in to connect to Cloudflare D1');
+  useEffect(() => {
+    window.freeposTapToPayStatus = message => setMessage(message);
+    window.freeposTapToPayResult = async result => {
+      if (!result || !result.success) {
+        setMessage(result?.message || 'Tap to Pay payment failed or was cancelled.');
+        return;
+      }
+      setMessage(result.message || 'Payment approved by Stripe. Updating sales and stock…');
+      setCart([]);
+      try {
+        const [salesResult, productsResult] = await Promise.all([
+          apiRequest('/sales'),
+          apiRequest('/products')
+        ]);
+        setSales((salesResult.sales || []).map(s => ({
+          id:s.id, date:s.occurred_at,
+          paymentMethod:s.payment_method === 'cash' ? 'Cash' : 'Card',
+          status:s.status, total:s.total_pence/100, items:s.items || []
+        })));
+        setProducts((productsResult.products || []).map(p => ({
+          id:p.id, name:p.name, category:p.category,
+          price:p.price_pence/100, stock:p.stock
+        })));
+        setMessage('Tap to Pay approved · Sale and stock updated from Stripe confirmation');
+      } catch (error) {
+        setMessage('Payment approved by Stripe. Refresh sales to confirm the recorded sale.');
+      }
+    };
+    return () => {
+      delete window.freeposTapToPayStatus;
+      delete window.freeposTapToPayResult;
+    };
+  }, []);
   const categories = ['All', ...new Set(products.map(p => p.category))];
   const shown = useMemo(() => products.filter(p => (filter === 'All' || p.category === filter) && p.name.toLowerCase().includes(search.toLowerCase())), [products, filter, search]);
   const total = cart.reduce((s, p) => s + p.price * p.qty, 0);
@@ -167,7 +200,7 @@ export default function App() {
         {!['Overview','Point of sale','Products','Sales','Devices','Settings'].includes(page) && <section className="card placeholder"><h2>{page}</h2><p>This workspace feature is planned for a later build.</p></section>}
       </div><footer><span>freepos. · Private point of sale</span><span>{message}</span><span>Preview build · Not connected to live payments</span></footer>
     </main>
-    {stripeChoiceOpen && <div className="overlay" onClick={()=>setStripeChoiceOpen(false)}><div className="dialog" onClick={e=>e.stopPropagation()}><h2>Choose a Stripe payment method</h2><p>Choose how the customer will pay for this basket. Current mode: <b>{stripeMode === 'live' ? 'Live' : 'Test'}</b>.</p><button className="primary" disabled={!cart.length} onClick={()=>{setStripeChoiceOpen(false);createPaymentLink();}}>Payment link <small>Secure Stripe checkout link</small></button><button type="button" disabled className="plain">Tap to Pay on Android <small>Setup required · native Stripe Terminal integration not ready</small></button><button type="button" disabled className="plain">Stripe card machine <small>Setup required · reader connection not ready</small></button><button type="button" onClick={()=>setStripeChoiceOpen(false)}>Cancel</button></div></div>}
+    {stripeChoiceOpen && <div className="overlay" onClick={()=>setStripeChoiceOpen(false)}><div className="dialog" onClick={e=>e.stopPropagation()}><h2>Choose a Stripe payment method</h2><p>Choose how the customer will pay for this basket. Current mode: <b>{stripeMode === 'live' ? 'Live' : 'Test'}</b>.</p><button className="primary" disabled={!cart.length} onClick={()=>{setStripeChoiceOpen(false);createPaymentLink();}}>Payment link <small>Secure Stripe checkout link</small></button><button type="button" className="plain" disabled={!cart.length} onClick={()=>{setStripeChoiceOpen(false);if(window.FreePOSNative?.startTapToPay){setMessage("Starting native Stripe Tap to Pay…");window.FreePOSNative.startTapToPay(JSON.stringify(cart.map(p=>({id:String(p.id),quantity:p.qty}))),localStorage.getItem("freepos_token")||"");}else{setMessage("Tap to Pay needs the FreePOS Android app. Open this POS inside the Android companion app.");}}}>Tap to Pay on Android <small>Accept contactless cards and wallets on this phone</small></button><button type="button" disabled className="plain">Stripe card machine <small>Setup required · reader connection not ready</small></button><button type="button" onClick={()=>setStripeChoiceOpen(false)}>Cancel</button></div></div>}
     {modal && <div className="overlay" onClick={()=>{setModal(false);setEditingProduct(null);}}><form className="dialog" onSubmit={saveProduct} onClick={e=>e.stopPropagation()}><h2>{editingProduct?'Edit product':'Add a product'}</h2><label>Product name<input value={name} onChange={e=>setName(e.target.value)} required placeholder="e.g. Latte"/></label><label>Category<input value={category} onChange={e=>setCategory(e.target.value)} required placeholder="e.g. Drinks"/></label><label>Price (£)<input type="number" min="0.01" step="0.01" value={price} onChange={e=>setPrice(e.target.value)} required placeholder="3.50"/></label><label>Stock quantity<input type="number" min="0" step="1" value={stock} onChange={e=>setStock(e.target.value)} required/></label><div><button type="button" onClick={()=>{setModal(false);setEditingProduct(null);}}>Cancel</button><button className="primary">{editingProduct?'Save changes':'Add product'}</button></div></form></div>}
   </div>;
 }
