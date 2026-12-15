@@ -37,6 +37,9 @@ class FreePOSConnectionTokenProvider(private val context: Context) : ConnectionT
                 if (secret.isBlank()) throw IllegalStateException("Stripe did not return a connection token.")
                 callback.onSuccess(secret)
             } catch (error: Exception) {
+                context.getSharedPreferences("freepos", Context.MODE_PRIVATE).edit()
+                    .putString("last_connection_token_error", error.message ?: "Unknown connection-token error")
+                    .apply()
                 callback.onFailure(
                     ConnectionTokenException(
                         error.message ?: "Unable to fetch a Stripe connection token.",
