@@ -29,6 +29,9 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
 
     // Keep Terminal core and Tap to Pay on exactly the same Stripe SDK version.
-    implementation("com.stripe:stripeterminal-core:6.0.0")
-    implementation("com.stripe:stripeterminal-taptopay:6.0.0")
+    implementation("com.stripe:stripeterminal-core:6.2.0")
+    implementation("com.stripe:stripeterminal-taptopay:6.2.0")
+    implementation("com.stripe:stripeterminal-ktx:6.2.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
