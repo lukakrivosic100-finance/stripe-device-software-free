@@ -82,12 +82,24 @@ export default function App() {
   const add = p => setCart(old => old.some(x => x.id === p.id) ? old.map(x => x.id === p.id ? { ...x, qty: x.qty + 1 } : x) : [...old, { ...p, qty: 1 }]);
   async function saveProduct(e) {
     e.preventDefault();
-    if (!name.trim() || Number(price) <= 0 || !dataReady) return;
-    const product = { id:String(Date.now()), name:name.trim(), category:'New items', price:Number(price), stock:Math.max(0,Number(stock)||0) };
+    if (!name.trim() || !category.trim() || !Number.isFinite(Number(price)) || Number(price) <= 0 || !Number.isInteger(Number(stock)) || Number(stock) < 0 || !dataReady) return;
+    const product = { id:editingProduct ? String(editingProduct.id) : crypto.randomUUID(), name:name.trim(), category:category.trim(), price:Number(price), stock:Number(stock) };
     try {
       await apiRequest('/products', { method:'POST', body:{ id:product.id, name:product.name, category:product.category, price_pence:Math.round(product.price*100), stock:product.stock } });
-      setProducts(p => [...p,product]); setName(''); setPrice(''); setStock('0'); setModal(false); setMessage('Product saved to Cloudflare D1');
+      setProducts(old => editingProduct ? old.map(p=>String(p.id)===product.id?product:p) : [...old,product]);
+      setArchivedProducts(old=>old.filter(p=>String(p.id)!==product.id));
+      setName(''); setCategory('General'); setPrice(''); setStock('0'); setEditingProduct(null); setModal(false); setMessage(editingProduct?'Product updated':'Product added');
     } catch(error) { setMessage(error.message); }
+  }
+  function openEditProduct(product) { setEditingProduct(product); setName(product.name); setCategory(product.category || 'General'); setPrice(String(product.price)); setStock(String(product.stock)); setModal(true); }
+  async function archiveProduct(product) {
+    if (!window.confirm('Archive '+product.name+'? It will disappear from the POS, but past sales will be kept. You can restore it later.')) return;
+    try { await apiRequest('/products/archive',{method:'POST',body:{id:String(product.id)}}); setProducts(old=>old.filter(p=>String(p.id)!==String(product.id))); setArchivedProducts(old=>[...old,product]); setMessage(product.name+' archived · past sales preserved'); }
+    catch(error) { setMessage(error.message); }
+  }
+  async function restoreProduct(product) {
+    try { await apiRequest('/products/restore',{method:'POST',body:{id:String(product.id)}}); setArchivedProducts(old=>old.filter(p=>String(p.id)!==String(product.id))); setProducts(old=>[...old,product]); setMessage(product.name+' restored to products and POS'); }
+    catch(error) { setMessage(error.message); }
   }
   async function completeCashSale() {
     if (!cart.length || !dataReady) return;
