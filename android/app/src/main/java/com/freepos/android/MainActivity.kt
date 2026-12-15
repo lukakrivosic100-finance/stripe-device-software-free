@@ -206,8 +206,12 @@ class MainActivity : AppCompatActivity() {
                     sendResult(false, "Payment did not complete. Status: ${processed.status}")
                 }
             } catch (error: Exception) {
-                val message = when (error) {
-                    is TerminalException -> error.errorMessage
+                val tokenError = getSharedPreferences("freepos", Context.MODE_PRIVATE)
+                    .getString("last_connection_token_error", null)
+                val message = if (tokenError != null) {
+                    "Connection-token request failed: $tokenError"
+                } else when (error) {
+                    is TerminalException -> error.errorMessage + (error.cause?.message?.let { " ($it)" } ?: "")
                     else -> error.message ?: "Tap to Pay could not complete this payment."
                 }
                 sendResult(false, message)
