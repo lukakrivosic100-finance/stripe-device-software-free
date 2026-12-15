@@ -56,6 +56,6 @@ class FreePOSConnectionTokenProvider(private val context: Context) : ConnectionT
     }
 
     companion object {
-        const val API_BASE = "https://freepos-api.lukakrivos100.workers.dev"
+        const val API_BASE = "https://freepos-api.lukakrivosic100.workers.dev"
     }
 }
