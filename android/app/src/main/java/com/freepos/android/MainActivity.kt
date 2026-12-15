@@ -134,7 +134,17 @@ class MainActivity : AppCompatActivity() {
                     confirmConfig = ConfirmPaymentIntentConfiguration.Builder().build()
                 )
                 if (processed.status?.name == "SUCCEEDED") {
-                    sendResult(true, "Payment approved by Stripe.")
+                    val confirmation = withContext(Dispatchers.IO) {
+                        postJson(
+                            "/terminal/confirm",
+                            JSONObject().put("payment_intent_id", processed.id),
+                            authToken
+                        )
+                    }
+                    if (!confirmation.optBoolean("ok")) {
+                        throw IllegalStateException("Stripe approved the payment, but FreePOS has not yet confirmed the sale record. Check the Sales page before retrying.")
+                    }
+                    sendResult(true, "Payment approved by Stripe and recorded in FreePOS.")
                 } else {
                     sendResult(false, "Payment did not complete. Status: ${processed.status}")
                 }
