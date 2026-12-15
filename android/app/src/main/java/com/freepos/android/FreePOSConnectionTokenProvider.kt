@@ -14,23 +14,26 @@ class FreePOSConnectionTokenProvider(private val context: Context) : ConnectionT
             var connection: HttpURLConnection? = null
             try {
                 val prefs = context.getSharedPreferences("freepos", Context.MODE_PRIVATE)
-                prefs.edit().putString("last_connection_token_error", "Request started; waiting for backend response.").commit()
+                prefs.edit().putString("last_connection_token_error", "Stage 1: preparing connection-token request.").commit()
                 val token = prefs.getString("token", null)
                     ?: throw IllegalStateException("Please sign in to FreePOS again.")
 
+                prefs.edit().putString("last_connection_token_error", "Stage 2: opening HTTPS connection to Cloudflare.").commit()
                 connection = (URL("$API_BASE/terminal/connection-token").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 15000
+                    connectTimeout = 5000
+                    readTimeout = 5000
                     doOutput = true
                     setRequestProperty("Authorization", "Bearer $token")
                     setRequestProperty("Content-Type", "application/json")
                 }
+                prefs.edit().putString("last_connection_token_error", "Stage 3: sending request to Cloudflare.").commit()
                 connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                prefs.edit().putString("last_connection_token_error", "Stage 4: waiting for Cloudflare HTTP response.").commit()
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val body = stream.bufferedReader().use { it.readText() }
-                prefs.edit().putString("last_connection_token_error", "Backend responded with HTTP $code.").commit()
+                prefs.edit().putString("last_connection_token_error", "Stage 5: Cloudflare responded with HTTP $code.").commit()
                 if (code !in 200..299) {
                     val message = runCatching { JSONObject(body).optString("error") }.getOrNull()
                     throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "FreePOS could not create a Stripe connection token.")
