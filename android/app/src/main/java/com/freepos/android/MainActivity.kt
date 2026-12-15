@@ -3,6 +3,9 @@ package com.freepos.android
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebResourceRequest
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -62,7 +65,14 @@ class MainActivity : AppCompatActivity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url
+                    if (uri.host == "stripe-device-software-free.lukakrivos100.workers.dev") return false
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri.toString())))
+                    return true
+                }
+            }
             addJavascriptInterface(FreePOSBridge(), "FreePOSNative")
         }
         setContentView(webView)
