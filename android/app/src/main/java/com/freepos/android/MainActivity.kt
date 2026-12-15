@@ -1,22 +1,18 @@
 package com.freepos.android
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textview.MaterialTextView
 
 /**
- * First Android shell for FreePOS.
+ * FreePOS Android device pre-check.
  *
- * Payment collection is intentionally not enabled in this first scaffold.
- * Before enabling it, initialise Stripe Terminal with a backend-issued
- * connection token, check device eligibility, connect the Tap to Pay reader,
- * and collect/confirm a server-created PaymentIntent.
+ * This checks basic Android/NFC information only. Stripe Tap to Pay eligibility
+ * must still be confirmed by the Stripe Terminal SDK on the device.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var deviceStatus: MaterialTextView
@@ -28,38 +24,49 @@ class MainActivity : AppCompatActivity() {
 
         deviceStatus = findViewById(R.id.deviceStatus)
         actionButton = findViewById(R.id.actionButton)
+        actionButton.text = "Refresh device check"
+        actionButton.setOnClickListener { refreshDeviceCheck() }
 
-        val nfcAvailable = NfcAdapter.getDefaultAdapter(this) != null
-        val nfcEnabled = NfcAdapter.getDefaultAdapter(this)?.isEnabled == true
-
-        deviceStatus.text = when {
-            !nfcAvailable -> "This phone does not report NFC hardware."
-            !nfcEnabled -> "NFC is available but switched off. Enable it in Android Settings."
-            else -> "NFC detected and switched on. Stripe device eligibility still needs checking."
-        }
-
-        actionButton.setOnClickListener {
-            deviceStatus.text =
-                "Setup preview only. Stripe account connection and live Tap to Pay are not enabled yet."
-        }
-
-        requestLocationPermissionIfNeeded()
+        refreshDeviceCheck()
     }
 
-    private fun requestLocationPermissionIfNeeded() {
-        val permissions = arrayOf(
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        )
-        val missing = permissions.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), LOCATION_PERMISSION_REQUEST)
-        }
-    }
+    private fun refreshDeviceCheck() {
+        val adapter = NfcAdapter.getDefaultAdapter(this)
+        val hasNfcFeature = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC)
+        val nfcEnabled = adapter?.isEnabled == true
+        val securityPatch = Build.VERSION.SECURITY_PATCH.ifBlank { "Not reported" }
+        val manufacturer = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
+        val model = Build.MODEL.orEmpty()
+        val androidVersion = Build.VERSION.RELEASE
+        val sdk = Build.VERSION.SDK_INT
 
-    companion object {
-        private const val LOCATION_PERMISSION_REQUEST = 4102
+        val nfcLine = when {
+            !hasNfcFeature || adapter == null -> "NFC hardware: Not detected"
+            !nfcEnabled -> "NFC hardware: Detected, but NFC is switched off"
+            else -> "NFC hardware: Detected and switched on"
+        }
+
+        val nextStep = when {
+            !hasNfcFeature || adapter == null ->
+                "This phone cannot currently be confirmed as suitable for Tap to Pay."
+            !nfcEnabled ->
+                "Switch NFC on in Android Settings, then refresh this check."
+            else ->
+                "Basic NFC check passed. Stripe must still approve this device through its Tap to Pay SDK."
+        }
+
+        deviceStatus.text = """
+            DEVICE CHECK
+
+            Phone: $manufacturer $model
+            Android: $androidVersion (API $sdk)
+            Security patch: $securityPatch
+
+            $nfcLine
+
+            $nextStep
+
+            Payment collection is not enabled in this preview.
+        """.trimIndent()
     }
 }
