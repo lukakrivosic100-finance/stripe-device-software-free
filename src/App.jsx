@@ -15,6 +15,9 @@ const cash = n => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 
 export default function App() {
   const [page, setPage] = useState('Overview');
   const [products, setProducts] = useState([]);
+  const [archivedProducts, setArchivedProducts] = useState([]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
   const [sales, setSales] = useState([]);
   const [token, setToken] = useState(() => localStorage.getItem('freepos_token') || '');
   const [loginPassword, setLoginPassword] = useState('');
@@ -30,10 +33,12 @@ export default function App() {
     (async () => {
       try {
         let result = await apiRequest('/products');
+        const archivedResult = await apiRequest('/products/archived');
         const salesResult = await apiRequest('/sales');
         const modeResult = await apiRequest('/settings/stripe-mode');
         if (!active) return;
         setProducts((result.products || []).map(p => ({ id:p.id, name:p.name, category:p.category, price:p.price_pence/100, stock:p.stock })));
+        setArchivedProducts((archivedResult.products || []).map(p => ({ id:p.id, name:p.name, category:p.category, price:p.price_pence/100, stock:p.stock })));
         setSales((salesResult.sales || []).map(s => ({ id:s.id, date:s.occurred_at, paymentMethod:s.payment_method === 'cash' ? 'Cash' : 'Card', status:s.status, total:s.total_pence/100, items:s.items || [] })));
         setStripeMode(modeResult.mode || 'test');
         setDataReady(true);
@@ -66,6 +71,7 @@ export default function App() {
   const [filter, setFilter] = useState('All');
   const [modal, setModal] = useState(false);
   const [name, setName] = useState('');
+  const [category, setCategory] = useState('General');
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('0');
   const [message, setMessage] = useState('Sign in to connect to Cloudflare D1');
