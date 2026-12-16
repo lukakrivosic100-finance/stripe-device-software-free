@@ -167,11 +167,11 @@ class MainActivity : AppCompatActivity() {
                 val modeData = withContext(Dispatchers.IO) {
                     getJson("/settings/stripe-mode", authToken)
                 }
-                if (modeData.optString("mode") == "live") {
-                    throw IllegalStateException("Stripe Tap to Pay reader connected successfully. Payments are paused because FreePOS is in Live mode. Switch to Test mode before testing a card. No payment has been created or charged.")
+                if (modeData.optString("mode") != "live") {
+                    throw IllegalStateException("FreePOS backend is not reporting Live mode. No payment has been created.")
                 }
 
-                showMessage("Preparing secure test payment…")
+                showMessage("Preparing secure Live payment…")
                 val intentData = withContext(Dispatchers.IO) {
                     postJson(
                         "/terminal/payment-intent",
